@@ -173,6 +173,21 @@ def extrairDec(dec, ano, itrTransmitido, nirf):
 
     return dic
 
+def salvarCondominos(cursor, id_declaracao, condominos):
+    # substitui os condôminos da declaração pelos lidos do XML
+    cursor.execute("DELETE FROM condominos WHERE id_declaracao = ?", (id_declaracao,))
+    for condomino in condominos:
+        cursor.execute("""
+            INSERT INTO condominos
+            (id_declaracao, cpf, nome, percentual)
+            VALUES (?, ?, ?, ?)
+            """, (
+                id_declaracao,
+                condomino['cpf'],
+                condomino['nome'],
+                condomino['percentual']
+                ))
+
 def atualizarCache():
     # iterar por todos os anos do itr e por todos itrs feitos e armazenar numa estrutura de dados
     itrAnosDir = [item for item in os.listdir(itrDir) if item.startswith('ITR')]
@@ -200,7 +215,11 @@ def atualizarCache():
             mtime_timestamp = int(os.path.getmtime(dec))
             with sqlite3.connect("itr.db") as conn:
                 cursor = conn.cursor()
-                cursor.execute("SELECT mtime FROM declaracoes WHERE path = ?", (str(dec),))
+                cursor.execute("""
+                    SELECT mtime, id, condomino,
+                        (SELECT COUNT(*) FROM condominos WHERE id_declaracao = declaracoes.id)
+                    FROM declaracoes WHERE path = ?
+                """, (str(dec),))
                 row = cursor.fetchone()
 
             if row is None:
@@ -286,19 +305,7 @@ def atualizarCache():
                           ))
 
                     id_declaracao = cursor.lastrowid
-
-                    for condomino in dados['demaisCondominos']:
-                        cursor.execute("""
-                            INSERT INTO condominos
-                            (id_declaracao, cpf, nome, percentual)
-                            VALUES
-                            (?, ?, ?, ?)
-                            """, (
-                                id_declaracao,
-                                condomino['cpf'],
-                                condomino['nome'],
-                                condomino['percentual']
-                                ))
+                    salvarCondominos(cursor, id_declaracao, dados['demaisCondominos'])
 
 
 
@@ -380,27 +387,19 @@ def atualizarCache():
                           dados['valorBenfeitorias'],
                           dados['valorCulturas'],
                           dados['impostoDevido'],
-                          dec
+                          str(dec)
                           ))
 
-                    id_declaracao = cursor.lastrowid
-
-                    for condomino in dados['demaisCondominos']:
-                        cursor.execute("""
-                            UPDATE condominos
-                            SET
-                            cpf = ?, nome = ?, percentual = ?
-                            WHERE
-                            id_declaracao = ?
-                            (?, ?, ?, ?)
-                            """, (
-                                condomino['cpf'],
-                                condomino['nome'],
-                                condomino['percentual'],
-                                id_declaracao
-                                ))
+                    salvarCondominos(cursor, row[1], dados['demaisCondominos'])
 
                 print('up')
+
+            elif str(row[2]) == '1' and row[3] == 0:
+                # declaração de condomínio já em cache, mas sem os condôminos gravados
+                dados = extrairDec(dec, ano, itrTransmitido, nirf)
+                with sqlite3.connect("itr.db") as conn:
+                    cursor = conn.cursor()
+                    salvarCondominos(cursor, row[1], dados['demaisCondominos'])
 
 # controllers
 
@@ -504,14 +503,14 @@ def anosCpf (cpf):
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT ano, COUNT(*)
+            SELECT ano, COUNT(DISTINCT declaracoes.id)
             FROM declaracoes
             LEFT JOIN condominos
                 ON condominos.id_declaracao = declaracoes.id
             WHERE declaracoes.cpf = ? OR condominos.cpf = ?
             GROUP BY ano
             ORDER BY CAST(ano AS INTEGER)
-        """, (cpf,))
+        """, (cpf, cpf))
 
         resultado = [row for row in cursor.fetchall()]
     
@@ -525,14 +524,23 @@ def infoCpf (cpf, ano):
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT *
+            SELECT DISTINCT declaracoes.*
             FROM declaracoes
             LEFT JOIN condominos ON condominos.id_declaracao = declaracoes.id
             WHERE (declaracoes.cpf = ? OR condominos.cpf = ?) AND declaracoes.ano = ?
-            ORDER BY CAST(ano AS INTEGER)
-        """, (cpf, ano))
+            ORDER BY declaracoes.nirf
+        """, (cpf, cpf, ano))
 
         resultado = [dict(row) for row in cursor.fetchall()]
+
+        for itr in resultado:
+            cursor.execute("""
+                SELECT cpf, nome, percentual
+                FROM condominos
+                WHERE id_declaracao = ?
+                ORDER BY id
+            """, (itr['id'],))
+            itr['condominos'] = [dict(row) for row in cursor.fetchall()]
         
     return resultado
            
@@ -541,12 +549,19 @@ def nomeCpf (nome):
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT cpf, nome
-            FROM declaracoes
-            WHERE nome LIKE ?
+            SELECT cpf, nome, GROUP_CONCAT(DISTINCT tipo)
+            FROM (
+                SELECT cpf, nome, 'contribuinte' AS tipo
+                FROM declaracoes
+                WHERE nome LIKE ?
+                UNION ALL
+                SELECT cpf, nome, 'condômino' AS tipo
+                FROM condominos
+                WHERE nome LIKE ?
+            )
             GROUP BY cpf, nome
-            ORDER BY CAST(ano AS INTEGER)
-        """, (f"%{nome}%",))
+            ORDER BY nome
+        """, (f"%{nome}%", f"%{nome}%"))
 
         resultado = [row for row in cursor.fetchall()]
         
@@ -781,11 +796,23 @@ elif args.comando == 'info-cpf':
     utilizacoes = []
     impostos = []
 
-    for itr in itrList:
+    condominos = []
+
+    for i, itr in enumerate(itrList):
         geral = extrair_parte(itr, 'ano', 'logradouro_cont')
         gerais.append(geral)
 
-        if itr['isento'] != '1':
+        for c in itr['condominos']:
+            condominos.append([
+                f'Dec {i + 1}',
+                itr['nirf'],
+                c['cpf'],
+                c['nome'],
+                c['percentual'],
+                '<--' if c['cpf'] == cpf.replace(".", "").replace("-", "") else ''
+            ])
+
+        if str(itr['isento']) != '1':
             utilizacao = extrair_parte(
                 itr,
                 'area_preservacao_permanente',
@@ -801,7 +828,19 @@ elif args.comando == 'info-cpf':
             utilizacoes.append(utilizacao)
             impostos.append(imposto)
 
+    if not itrList:
+        print('Nenhuma declaração encontrada.')
+
     tabela_colunas(gerais, 'Geral')
+
+    if condominos:
+        print()
+        print('Demais condôminos')
+        print(tabulate(
+            condominos,
+            headers=['Declaração', 'NIRF', 'CPF', 'Nome', '%', ''],
+            tablefmt='grid'
+        ))
 
     if utilizacoes:
         tabela_colunas(utilizacoes, 'Utilização')
@@ -815,7 +854,7 @@ elif args.comando == 'nome-cpf':
     nome = args.nome
     cpfList = nomeCpf(nome)
     tabela = [valor for valor in cpfList]
-    print(tabulate(tabela, headers=["CPF", 'Nome'], tablefmt="simple"))
+    print(tabulate(tabela, headers=["CPF", 'Nome', 'Como'], tablefmt="simple"))
     
 elif args.comando == 'estatisticas':
     dados = estatisticas_todos_anos()
