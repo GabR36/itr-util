@@ -21,6 +21,7 @@ parser_diff = subparsers.add_parser('diff', help='Mostra quem falta fazer a decl
 parser_diff.add_argument('--ano1', type=str, default=str(anoPassado), help='Ano do ITR a ser tomado como guia')
 parser_diff.add_argument('--ano2', type=str, default=str(anoAtual), help='Ano do ITR a ser analisado')
 parser_diff.add_argument('--ordem', default='alf', help='ordem: alf: alfabetica, isent: não isentos primeiro')
+parser_diff.add_argument('--base', choices=['transmitidos', 'todos'], default='transmitidos', help='declarações do ano guia usadas como base: transmitidos (padrão) ou todos (inclui não transmitidos)')
 parser_diff.add_argument('--saida', default='saida.txt', help='caminho do arquivo o qual será escrito o relatorio')
 
 parser_procura = subparsers.add_parser('procura', help='Mostra anos do ITR em que se tem informações')
@@ -567,7 +568,7 @@ def nomeCpf (nome):
         
     return resultado
 
-def diff (ano1, ano2, ordem):
+def diff (ano1, ano2, ordem, base='transmitidos'):
     with sqlite3.connect("itr.db") as conn:
         cursor = conn.cursor()
         
@@ -576,6 +577,8 @@ def diff (ano1, ano2, ordem):
             ordemQuery = 'ORDER BY d1.nome'
         elif ordem == 'isent':
             ordemQuery = 'ORDER BY d1.isento DESC, d1.nome'
+
+        baseQuery = 'AND d1.transmitido = TRUE' if base == 'transmitidos' else ''
 
         query = f"""
             SELECT 
@@ -589,7 +592,7 @@ def diff (ano1, ano2, ordem):
             FROM declaracoes d1
             WHERE 
                 d1.ano = ?
-                AND d1.transmitido = TRUE
+                {baseQuery}
                 AND NOT EXISTS (
                     SELECT 1
                     FROM declaracoes d2
@@ -737,7 +740,7 @@ if args.comando == 'diff':
     ano2 = args.ano2
     ordem = args.ordem
     saida = args.saida
-    itrList = diff(ano1, ano2, ordem)
+    itrList = diff(ano1, ano2, ordem, args.base)
     campos = ['nirf', 'nome', 'area']
     
     itrListTxt = [
