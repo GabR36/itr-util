@@ -560,7 +560,7 @@ def estatisticas_todos_anos():
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT ano, nome, cpf, incra, isento, transmitido
+            SELECT ano, nirf, nome, cpf, incra, isento, transmitido
             FROM declaracoes
             ORDER BY ano
         """)
@@ -570,6 +570,7 @@ def estatisticas_todos_anos():
     estatisticas = {}
     transmitidos_por_ano = {}
     nao_transmitidos_por_ano = {}
+    nirfs_transmitidos_por_ano = {}
 
     for registro in registros:
         ano = registro['ano']
@@ -597,6 +598,8 @@ def estatisticas_todos_anos():
             if ano not in transmitidos_por_ano:
                 transmitidos_por_ano[ano] = {}
 
+            nirfs_transmitidos_por_ano.setdefault(ano, set()).add(registro['nirf'])
+
             if cpf:
                 transmitidos_por_ano[ano][cpf] = nome
 
@@ -619,6 +622,7 @@ def estatisticas_todos_anos():
         pctg_isento = round(dados['isento'] / qtde * 100, 2) if qtde else 0
 
         abandonados = 0
+        novos = 0
 
         if i > 0:
             ano_anterior = anos[i - 1]
@@ -637,11 +641,18 @@ def estatisticas_todos_anos():
                 if cpf in pessoas_ano_anterior
             )
 
+            # imóveis (NIRF) transmitidos neste ano que não foram transmitidos no ano anterior
+            novos = len(
+                nirfs_transmitidos_por_ano.get(ano, set())
+                - nirfs_transmitidos_por_ano.get(ano_anterior, set())
+            )
+
         resultado.append({
             'ano': ano,
             'qtde': qtde,
             'pctg_incra': pctg_incra,
             'pctg_isento': pctg_isento,
+            'novos': novos,
             'abandonados': abandonados
         })
 
