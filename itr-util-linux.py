@@ -101,6 +101,10 @@ CREATE TABLE IF NOT EXISTS condominos (
     nome TEXT,
     percentual INTEGER
 );
+CREATE TABLE IF NOT EXISTS meta (
+    chave TEXT PRIMARY KEY,
+    valor TEXT
+);
 """
 with sqlite3.connect("itr.db") as conn:
     cursor = conn.cursor()
@@ -119,7 +123,6 @@ def numero(valor):
     return float(valor)
 
 def extrairDec(dec, ano, itrTransmitido, nirf):
-    print('ext')
     tree = ET.parse(dec)
     root = tree.getroot()
     dic = {
@@ -189,218 +192,134 @@ def salvarCondominos(cursor, id_declaracao, condominos):
                 condomino['percentual']
                 ))
 
+# coluna no banco -> chave do dicionário retornado por extrairDec
+COLUNAS_DEC = {
+    'ano': 'ano',
+    'transmitido': 'transmitido',
+    'nirf': 'nirf',
+    'incra': 'incra',
+    'isento': 'isento',
+    'motivo': 'motivo',
+    'area': 'area',
+    'logradouro': 'logradouro',
+    'condomino': 'condomino',
+    'cpf': 'cpf',
+    'nome': 'nome',
+    'data_nasc': 'dataNasc',
+    'logradouro_cont': 'logradouroCont',
+    'area_preservacao_permanente': 'areaPreservacaoPermanente',
+    'area_reserva_legal': 'areaReservaLegal',
+    'areaReservaParticular': 'areaReservaParticular',
+    'area_interesse_ecologico': 'areaInteresseEcologico',
+    'area_servidao_florestal': 'areaServidaoFlorestal',
+    'area_florestas_nativas': 'areaFlorestasNativas',
+    'area_alagada': 'areaAlagada',
+    'area_ocupada': 'areaOcupada',
+    'area_produtos_vegetais': 'areaProdutosVegetais',
+    'area_em_descanso': 'areaEmDescanso',
+    'area_reflorestamento': 'areaReflorestamento',
+    'area_pastagens': 'areaPastagens',
+    'area_exploracao_extrativa': 'areaExploracaoExtrativa',
+    'area_atividade_granjeira': 'AreaAtividadeGranjeira',
+    'area_frustracao_safra': 'areaFrustracaoSafra',
+    'area_utilizada_pela_ar': 'areaUtilizadaPelaAr',
+    'valor_total_imovel': 'valorTotalImovel',
+    'valor_benfeitorias': 'valorBenfeitorias',
+    'valor_culturas': 'valorCulturas',
+    'imposto_devido': 'impostoDevido',
+}
+
 def atualizarCache():
-    # iterar por todos os anos do itr e por todos itrs feitos e armazenar numa estrutura de dados
-    itrAnosDir = [item for item in os.listdir(itrDir) if item.startswith('ITR')]
-    conn = sqlite3.connect('itr.db')
-    for ano in itrAnosDir:
-        fullPath = itrDir / str(ano) / 'aplicacao' / 'dados'
-        transPath = itrDir / str(ano) / 'transmitidas'
-        nirfsTransmitidos = [
-            re.search(r'^(\d+)-ITR', x).group(1) 
-            for x in os.listdir(transPath) 
-            if x.endswith('.DEC') and re.search(r'^(\d+)-ITR', x)
-        ]
-        excludeFiles = ['iddeclaracoes.conf', 'iddeclaracoes.xml', 'release_properties.xml']
-        nirfDirs = [x for x in os.listdir(fullPath) if x not in excludeFiles]
-        ano = ano.replace('ITR', '')
-        for nirf in nirfDirs:
-            # ver se foi transmitido
-            itrTransmitido = False
-            for arquivo in nirfsTransmitidos:
-                if arquivo == nirf:
-                    itrTransmitido = True
-                    break
-                
-            dec = fullPath / nirf / f'{nirf}.xml'
-            mtime_timestamp = int(os.path.getmtime(dec))
-            with sqlite3.connect("itr.db") as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    SELECT mtime, id, condomino,
-                        (SELECT COUNT(*) FROM condominos WHERE id_declaracao = declaracoes.id)
-                    FROM declaracoes WHERE path = ?
-                """, (str(dec),))
-                row = cursor.fetchone()
+    # Usa o mtime da última declaração modificada (guardado na tabela meta) como marca:
+    # só os XML modificados depois dela são lidos de novo. Declarações que ainda não
+    # estão no banco são sempre lidas, e o status de transmissão é sempre conferido.
+    itrAnosDir = sorted(item for item in os.listdir(itrDir) if item.startswith('ITR'))
+    excludeFiles = ['iddeclaracoes.conf', 'iddeclaracoes.xml', 'release_properties.xml']
+    colunas = list(COLUNAS_DEC)
 
-            if row is None:
-                dados = extrairDec(dec, ano, itrTransmitido, nirf)
-                with sqlite3.connect("itr.db") as conn:
-                    cursor = conn.cursor()
-                    cursor.execute("""
-                        INSERT INTO declaracoes
-                        (path,
-                         mtime,
-                         ano,
-                         transmitido,
-                         nirf,
-                         incra,
-                         isento,
-                         motivo,
-                         area,
-                         logradouro,
-                         condomino,
-                         cpf,
-                         nome,
-                         data_nasc,
-                         logradouro_cont,
-                         area_preservacao_permanente,
-                         area_reserva_legal,
-                         areaReservaParticular,
-                         area_interesse_ecologico,
-                         area_servidao_florestal,
-                         area_florestas_nativas,
-                         area_alagada,
-                         area_ocupada,
-                         area_produtos_vegetais,
-                         area_em_descanso,
-                         area_reflorestamento,
-                         area_pastagens,
-                         area_exploracao_extrativa,
-                         area_atividade_granjeira,
-                         area_frustracao_safra,
-                         area_utilizada_pela_ar,
-                         valor_total_imovel,
-                         valor_benfeitorias,
-                         valor_culturas,
-                         imposto_devido
-                     )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                            ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, (str(dec),
-                          mtime_timestamp,
-                          dados['ano'],
-                          dados['transmitido'],
-                          dados['nirf'],
-                          dados['incra'],
-                          dados['isento'],
-                          dados['motivo'],
-                          dados['area'],
-                          dados['logradouro'],
-                          dados['condomino'],
-                          dados['cpf'],
-                          dados['nome'],
-                          dados['dataNasc'],
-                          dados['logradouroCont'],
-                          dados['areaPreservacaoPermanente'],
-                          dados['areaReservaLegal'],
-                          dados['areaReservaParticular'],
-                          dados['areaInteresseEcologico'],
-                          dados['areaServidaoFlorestal'],
-                          dados['areaFlorestasNativas'],
-                          dados['areaAlagada'],
-                          dados['areaOcupada'],
-                          dados['areaProdutosVegetais'],
-                          dados['areaEmDescanso'],
-                          dados['areaReflorestamento'],
-                          dados['areaPastagens'],
-                          dados['areaExploracaoExtrativa'],
-                          dados['AreaAtividadeGranjeira'],
-                          dados['areaFrustracaoSafra'],
-                          dados['areaUtilizadaPelaAr'],
-                          dados['valorTotalImovel'],
-                          dados['valorBenfeitorias'],
-                          dados['valorCulturas'],
-                          dados['impostoDevido']
-                          ))
+    inseridas = atualizadas = transmissoes = 0
 
+    with sqlite3.connect('itr.db') as conn:
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT valor FROM meta WHERE chave = 'ultima_mtime'")
+        linha = cursor.fetchone()
+        ultimaMtime = int(linha[0]) if linha else 0
+        novaUltimaMtime = ultimaMtime
+
+        cache = {
+            path: (id_dec, mtime, transmitido)
+            for id_dec, path, mtime, transmitido
+            in cursor.execute("SELECT id, path, mtime, transmitido FROM declaracoes")
+        }
+
+        for anoDir in itrAnosDir:
+            fullPath = itrDir / anoDir / 'aplicacao' / 'dados'
+            transPath = itrDir / anoDir / 'transmitidas'
+            ano = anoDir.replace('ITR', '')
+
+            nirfsTransmitidos = set()
+            if transPath.is_dir():
+                for x in os.listdir(transPath):
+                    m = re.search(r'^(\d+)-ITR', x)
+                    if x.endswith('.DEC') and m:
+                        nirfsTransmitidos.add(m.group(1))
+
+            if not fullPath.is_dir():
+                continue
+
+            for nirf in os.listdir(fullPath):
+                if nirf in excludeFiles:
+                    continue
+
+                dec = fullPath / nirf / f'{nirf}.xml'
+                try:
+                    mtime = int(os.path.getmtime(dec))
+                except FileNotFoundError:
+                    continue
+
+                novaUltimaMtime = max(novaUltimaMtime, mtime)
+                transmitido = nirf in nirfsTransmitidos
+                registro = cache.get(str(dec))
+
+                if registro is not None and (mtime <= ultimaMtime or mtime == registro[1]):
+                    # XML não mudou: só confere se foi transmitido depois
+                    if bool(registro[2]) != transmitido:
+                        cursor.execute(
+                            "UPDATE declaracoes SET transmitido = ? WHERE id = ?",
+                            (transmitido, registro[0])
+                        )
+                        transmissoes += 1
+                    continue
+
+                dados = extrairDec(dec, ano, transmitido, nirf)
+                valores = [dados[COLUNAS_DEC[c]] for c in colunas]
+
+                if registro is None:
+                    cursor.execute(
+                        f"INSERT INTO declaracoes (path, mtime, {', '.join(colunas)}) "
+                        f"VALUES ({', '.join(['?'] * (len(colunas) + 2))})",
+                        [str(dec), mtime] + valores
+                    )
                     id_declaracao = cursor.lastrowid
-                    salvarCondominos(cursor, id_declaracao, dados['demaisCondominos'])
+                    inseridas += 1
+                else:
+                    cursor.execute(
+                        f"UPDATE declaracoes SET mtime = ?, {', '.join(c + ' = ?' for c in colunas)} "
+                        f"WHERE id = ?",
+                        [mtime] + valores + [registro[0]]
+                    )
+                    id_declaracao = registro[0]
+                    atualizadas += 1
 
+                salvarCondominos(cursor, id_declaracao, dados['demaisCondominos'])
 
+        cursor.execute(
+            "INSERT OR REPLACE INTO meta (chave, valor) VALUES ('ultima_mtime', ?)",
+            (str(novaUltimaMtime),)
+        )
 
-
-            elif row[0] != mtime_timestamp:
-                dados = extrairDec(dec, ano, itrTransmitido, nirf)
-                with sqlite3.connect("itr.db") as conn:
-                    cursor = conn.cursor()
-                    cursor.execute("""
-                        UPDATE declaracoes
-                        SET 
-                         mtime = ?,
-                         ano = ?,
-                         transmitido = ?,
-                         nirf = ?,
-                         incra = ?,
-                         isento = ?,
-                         motivo = ?,
-                         area = ?,
-                         logradouro = ?,
-                         condomino = ?,
-                         cpf = ?,
-                         nome = ?,
-                         data_nasc = ?,
-                         logradouro_cont = ?,
-                         area_preservacao_permanente = ?,
-                         area_reserva_legal = ?,
-                         areaReservaParticular = ?,
-                         area_interesse_ecologico = ?,
-                         area_servidao_florestal = ?,
-                         area_florestas_nativas = ?,
-                         area_alagada = ?,
-                         area_ocupada = ?,
-                         area_produtos_vegetais = ?,
-                         area_em_descanso = ?,
-                         area_reflorestamento = ?,
-                         area_pastagens = ?,
-                         area_exploracao_extrativa = ?,
-                         area_atividade_granjeira = ?,
-                         area_frustracao_safra = ?,
-                         area_utilizada_pela_ar = ?,
-                         valor_total_imovel = ?,
-                         valor_benfeitorias = ?,
-                         valor_culturas = ?,
-                         imposto_devido = ?
-                    WHERE path = ?
-                    """, (
-                          mtime_timestamp,
-                          dados['ano'],
-                          dados['transmitido'],
-                          dados['nirf'],
-                          dados['incra'],
-                          dados['isento'],
-                          dados['motivo'],
-                          dados['area'],
-                          dados['logradouro'],
-                          dados['condomino'],
-                          dados['cpf'],
-                          dados['nome'],
-                          dados['dataNasc'],
-                          dados['logradouroCont'],
-                          dados['areaPreservacaoPermanente'],
-                          dados['areaReservaLegal'],
-                          dados['areaReservaParticular'],
-                          dados['areaInteresseEcologico'],
-                          dados['areaServidaoFlorestal'],
-                          dados['areaFlorestasNativas'],
-                          dados['areaAlagada'],
-                          dados['areaOcupada'],
-                          dados['areaProdutosVegetais'],
-                          dados['areaEmDescanso'],
-                          dados['areaReflorestamento'],
-                          dados['areaPastagens'],
-                          dados['areaExploracaoExtrativa'],
-                          dados['AreaAtividadeGranjeira'],
-                          dados['areaFrustracaoSafra'],
-                          dados['areaUtilizadaPelaAr'],
-                          dados['valorTotalImovel'],
-                          dados['valorBenfeitorias'],
-                          dados['valorCulturas'],
-                          dados['impostoDevido'],
-                          str(dec)
-                          ))
-
-                    salvarCondominos(cursor, row[1], dados['demaisCondominos'])
-
-                print('up')
-
-            elif str(row[2]) == '1' and row[3] == 0:
-                # declaração de condomínio já em cache, mas sem os condôminos gravados
-                dados = extrairDec(dec, ano, itrTransmitido, nirf)
-                with sqlite3.connect("itr.db") as conn:
-                    cursor = conn.cursor()
-                    salvarCondominos(cursor, row[1], dados['demaisCondominos'])
+    print(f'Novas: {inseridas}  Modificadas: {atualizadas}  Transmissão alterada: {transmissoes}')
 
 # controllers
 
