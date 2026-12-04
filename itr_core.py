@@ -16,7 +16,10 @@ def _caminhoBanco():
     """
     if os.environ.get('ITR_DB'):
         return os.environ['ITR_DB']
-    base = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
+    if platform.system() == 'Windows':
+        base = Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local')
+    else:
+        base = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
     pasta = base / 'itr-util'
     pasta.mkdir(parents=True, exist_ok=True)
     banco = pasta / 'itr.db'
