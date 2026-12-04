@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ITR Util
+Comment=Análise das declarações do ITR
+Exec=itr-util-gui
+Icon=itr-util
+Terminal=false
+Categories=Office;Finance;
+Keywords=ITR;Receita;Declaração;NIRF;CPF;

@@ -6,7 +6,27 @@ import re
 import platform
 from pathlib import Path
 
-DB_PATH = str(Path(__file__).resolve().parent / 'itr.db')
+import shutil
+
+
+def _caminhoBanco():
+    """Banco em ~/.local/share/itr-util/itr.db (ou $ITR_DB).
+
+    Na primeira execução, copia o itr.db antigo que ficava ao lado do script, se existir.
+    """
+    if os.environ.get('ITR_DB'):
+        return os.environ['ITR_DB']
+    base = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
+    pasta = base / 'itr-util'
+    pasta.mkdir(parents=True, exist_ok=True)
+    banco = pasta / 'itr.db'
+    legado = Path(__file__).resolve().parent / 'itr.db'
+    if not banco.exists() and legado.is_file():
+        shutil.copy2(legado, banco)
+    return str(banco)
+
+
+DB_PATH = _caminhoBanco()
 
 installDir = 'C:'
 itrDir = f'{installDir}\\Arquivos de Programas RFB'
