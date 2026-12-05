@@ -36,7 +36,7 @@ $comum = @('--noconfirm', '--clean', '--distpath', "$build\dist", '--workpath', 
 if ($LASTEXITCODE) { throw 'PyInstaller (GUI) falhou' }
 
 # linha de comando: arquivo único, sem Qt
-& $py -m PyInstaller @comum --onefile --console --name 'itr-util' --exclude-module PySide6 'itr-util-linux.py'
+& $py -m PyInstaller @comum --onefile --console --name 'itr-util' --exclude-module PySide6 'itr-util.py'
 if ($LASTEXITCODE) { throw 'PyInstaller (CLI) falhou' }
 
 # instalador

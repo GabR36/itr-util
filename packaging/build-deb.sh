@@ -16,7 +16,7 @@ mkdir -p "$RAIZ/DEBIAN" "$RAIZ/usr/bin" "$RAIZ/usr/share/$NOME" \
          "$RAIZ/usr/share/applications" "$RAIZ/usr/share/icons/hicolor/scalable/apps" \
          "$RAIZ/usr/share/doc/$NOME"
 
-install -m0644 itr_core.py itr-gui.py itr-util-linux.py "$RAIZ/usr/share/$NOME/"
+install -m0644 itr_core.py itr-gui.py itr-util.py "$RAIZ/usr/share/$NOME/"
 install -m0644 packaging/$NOME.desktop "$RAIZ/usr/share/applications/"
 install -m0644 packaging/$NOME.svg "$RAIZ/usr/share/icons/hicolor/scalable/apps/"
 
@@ -26,7 +26,7 @@ exec /usr/bin/python3 /usr/share/$NOME/itr-gui.py "\$@"
 EOF
 cat > "$RAIZ/usr/bin/itr-util" <<EOF
 #!/bin/sh
-exec /usr/bin/python3 /usr/share/$NOME/itr-util-linux.py "\$@"
+exec /usr/bin/python3 /usr/share/$NOME/itr-util.py "\$@"
 EOF
 chmod 0755 "$RAIZ/usr/bin/itr-util-gui" "$RAIZ/usr/bin/itr-util"
 

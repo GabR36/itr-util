@@ -27,7 +27,7 @@ Inclui interface gráfica (itr-util-gui) e linha de comando (itr-util).
 %install
 install -Dm0644 itr_core.py         %{buildroot}%{_datadir}/%{name}/itr_core.py
 install -Dm0644 itr-gui.py          %{buildroot}%{_datadir}/%{name}/itr-gui.py
-install -Dm0644 itr-util-linux.py   %{buildroot}%{_datadir}/%{name}/itr-util-linux.py
+install -Dm0644 itr-util.py   %{buildroot}%{_datadir}/%{name}/itr-util.py
 
 install -d %{buildroot}%{_bindir}
 cat > %{buildroot}%{_bindir}/itr-util-gui <<'EOF'
@@ -36,7 +36,7 @@ exec /usr/bin/python3 %{_datadir}/%{name}/itr-gui.py "$@"
 EOF
 cat > %{buildroot}%{_bindir}/itr-util <<'EOF'
 #!/bin/sh
-exec /usr/bin/python3 %{_datadir}/%{name}/itr-util-linux.py "$@"
+exec /usr/bin/python3 %{_datadir}/%{name}/itr-util.py "$@"
 EOF
 chmod 0755 %{buildroot}%{_bindir}/itr-util-gui %{buildroot}%{_bindir}/itr-util
 

@@ -10,7 +10,7 @@ TOP="$PWD/build"
 rm -rf "$TOP"
 mkdir -p "$TOP/SOURCES" "$TOP/tmp/$NOME-$VERSAO/packaging"
 
-cp itr_core.py itr-gui.py itr-util-linux.py LICENSE "$TOP/tmp/$NOME-$VERSAO/"
+cp itr_core.py itr-gui.py itr-util.py LICENSE "$TOP/tmp/$NOME-$VERSAO/"
 cp packaging/$NOME.desktop packaging/$NOME.svg "$TOP/tmp/$NOME-$VERSAO/packaging/"
 tar -czf "$TOP/SOURCES/$NOME-$VERSAO.tar.gz" -C "$TOP/tmp" "$NOME-$VERSAO"
 
